@@ -276,3 +276,9 @@ Even an empty `{}` body makes an "Untitled session" in the dev `data/` (seen 202
 - Cause: tsx runs the classic JSX transform.
 - Avoid: set `globalThis.React` as `tests/render-cards.test.tsx` does (also `tests/recall-card.test.tsx`).
 - Verify: the test file passes alone with `NODE_ENV=test npx tsx --test`.
+
+## Building a community plugin outside the repo
+- Symptom: plugin `tsc` errors inside `@google/genai` (`@modelcontextprotocol/sdk`); `install-plugin-local.mjs .` installs into the plugin's own folder; a live test never shows the plugin's teach question.
+- Cause: SDK peers pull in typings that need `skipLibCheck`; the install script's one argument is the target plugins directory; a new Teach chat runs probe → plan first, and only the teacher gets teach-variant plugin tools.
+- Avoid: SDK types via `node ../learnharness/scripts/build-plugin-types.mjs .sdk` from the plugin folder, `skipLibCheck: true`; install with `node ../learnharness/scripts/install-plugin-local.mjs D:/Projects/learnharness/data/plugins`, then Settings → Community plugins → Refresh → enable, restart the server after code changes. Budget 5+ turns to reach a teacher question; the teacher writes the card's problem, so a scripted answer must match it. The card first shows folded ("Check your understanding") until opened. The host CSS reset removes list markers: number lists with CSS counters.
+- Verify: `data/plugins/<id>/dist/manifest.json` exists; `GET /api/plugins` shows the plugin `active`. Reference: the model gets a plugin answer as `JSON.stringify(envelope)` (`src/server/plugin-questions.ts:154`); teach questions with `nodeId` move plan position but feed no calibration, mistakes or review events; `components/plugin-question-keys.ts` offers Enter to the editor first, Ctrl/Cmd+Enter always submits.

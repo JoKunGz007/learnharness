@@ -27,6 +27,8 @@ _Supersede an entry by adding a new one that references it; never edit old entri
 - D-022 — 2026-11-24 — Welcome-back check for Teach chats; compaction keeps standing instructions
 - D-023 — 2026-11-24 — #806 recall: one FSRS scheduler, background verifier after extraction
 - D-024 — 2026-11-26 — Un-keyed recall cards read "Skipped · still due"
+- D-025 — 2026-11-26 — Fork fix: one pass over `data/jobs/` for the activity feed and stale-job sweep
+- D-026 — 2026-11-29 — Step-order questions as a separate community plugin; wait for the upstream release before merging
 
 ## D-001 — 2026-10-26 — Claude via the local Claude Code CLI (upstream PR #151), not an API key or OAuth token
 Status: accepted
@@ -197,3 +199,9 @@ Status: accepted (owner, 2026-11-26), built.
 Decision: `jobStore.listAllJobs()` reads the jobs folder once; `activityFeed` (via `listJobsByChat`) and `recoverStaleJobs` (via `jobsByChat`) group it by chat instead of calling `listJobs` per chat (`src/store/jobs.ts`, `src/server/jobs.ts`, `src/server/observability.ts`, `JobStore` in `src/core/ports.ts`; marked `Fork:`). Output order and the listed-chats rule unchanged. Rejected: porting upstream PR #882 (mtime cache, still stats every file per chat, ~0.9 s here), both, leaving it.
 Rationale: the per-chat scan was O(chats × jobs) sync reads (154 × 97 = 14.9k, 1.6 s) and blocked every other request, including Start recall's navigation (GOTCHAS § `/api/activity`).
 Evidence: `npx tsc --noEmit` clean; jobs, activity-feed, job-delivery-recovery, job-write-integration, plugin-background-tools, web-search, graph-tools, store-delete-leftovers 150/150. Dev server: `/api/activity` app code 1.6–1.8 s → ~60 ms; Start recall click → URL 2.2 s → 0.71 s, composer 2.4 s → 0.94 s (`.tmp/pw/recall_timing.py`). Candidate to offer upstream (#881).
+
+## D-026 — 2026-11-29 — Step-order questions as a separate community plugin; wait for the upstream release before merging
+Status: accepted (owner, 2026-11-29), built.
+Decision: the Discord "condensed learning" idea (list the steps of a multi-step problem instead of computing it) is built as the community plugin "Plan the steps" (`step-plan`) in its own repo `D:\Projects\learnharness-step-plan`, private `JoKunGz007/learnharness-step-plan` (owner: private for now), not as a fork change. Owner's choices: step-row editor, teacher only, 1–15 steps, the tutor gives feedback plus its own plan. The fork's own changes stay in the fork: the plugin API gives read-only learning data and no core-data writes (`docs/plugin-architecture.md` § Non-goals), so provider patches, D-023 recall and the bug fixes can't move to plugins. Upstream's 7 post-0.7.0 commits (conflicts in 7 files; #423 already ported, D-016) wait for the next release.
+Rationale: a plugin keeps the fork's diff from growing and runs on stock LearnHarness too; nothing in the upstream commits fixes a bug we hit.
+Evidence: plugin build, `tsc`, 9/9 tests; live Haiku 5.5 runs in `chat_mx1lkl73_4c7611e5` (PLAN checkpoint 2026-11-29).
