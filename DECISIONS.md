@@ -30,6 +30,7 @@ _Supersede an entry by adding a new one that references it; never edit old entri
 - D-025 — 2026-11-26 — Fork fix: one pass over `data/jobs/` for the activity feed and stale-job sweep
 - D-026 — 2026-11-29 — Step-order questions as a separate community plugin; wait for the upstream release before merging
 - D-027 — 2026-12-05 — Upstream v0.8.0: take upstream's fixes where they match ours
+- D-028 — 2026-12-05 — Starting window for the slow first launch (Defender)
 
 ## D-001 — 2026-10-26 — Claude via the local Claude Code CLI (upstream PR #151), not an API key or OAuth token
 Status: accepted
