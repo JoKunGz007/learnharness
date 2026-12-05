@@ -247,7 +247,7 @@ Even an empty `{}` body makes an "Untitled session" in the dev `data/` (seen 202
 - Cause (2026-11-25): a `path.join(<data dir>, dyn, `${x}.json`)` without `/* turbopackIgnore: true */` makes Turbopack glob every `*.json` in the repo. It was `src/store/graph.ts` `chunkFile` (#806 B, `5bebd273`); fixed, plus the two joins in `src/server/verifier-deps.ts`.
 - Again 2026-12-05 (v0.8.0): upstream's community catalog (#1114) reads plugin trees in `src/server/community-plugin-files.ts` and `src/server/plugin-host.ts` with no hint, so a plugin installed in dev `data/plugins/` (step-plan) was traced. Fixed in the fork by hinting every `fs`/`path` call there. Upstream ships the same bug for any build machine with a dev plugin installed.
 - Avoid: every data-path join carries `/* turbopackIgnore: true */` on its first argument (see `src/store/chats.ts`). Check after a build: no `"data/` entries outside `node_modules` in `.next/server/instrumentation.js.nft.json`.
-- The same build once failed `smoke-server` with "never answered 200" though the server printed Ready; started by hand it answered in 5 s, and a rerun of the smoke passed. One-off.
+- `smoke-server` can fail with "never answered 200" though the server printed Ready (2026-11-25, 2026-12-05); a rerun passed both times. Not a one-off: the installed app's `main.log` shows 25–35 s between Ready and "server up" on every launch since 2026-11-17 (first request compiles/loads on demand), right at the smoke's 30 s `BOOT_TIMEOUT_MS`. Cause of the slow first request not traced.
 
 ## Tab never moves focus in the app
 - Symptom: a script (or keyboard user) pressing Tab stays on the same element on every page; badge tooltips' source links are unreachable by Tab.
