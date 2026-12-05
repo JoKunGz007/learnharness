@@ -245,6 +245,7 @@ Even an empty `{}` body makes an "Untitled session" in the dev `data/` (seen 202
 ## The packaged server bundles the repo's `data/` (`build-server` refuses)
 - Symptom: `scripts/build-server.mjs` stops with "standalone contains a data/ directory". `outputFileTracingExcludes` filters only app/pages route traces (`node_modules/next/dist/build/collect-build-traces.js` ~:437); `instrumentation.js.nft.json` is copied unfiltered (`build/utils.js` ~:1183).
 - Cause (2026-11-25): a `path.join(<data dir>, dyn, `${x}.json`)` without `/* turbopackIgnore: true */` makes Turbopack glob every `*.json` in the repo. It was `src/store/graph.ts` `chunkFile` (#806 B, `5bebd273`); fixed, plus the two joins in `src/server/verifier-deps.ts`.
+- Again 2026-12-05 (v0.8.0): upstream's community catalog (#1114) reads plugin trees in `src/server/community-plugin-files.ts` and `src/server/plugin-host.ts` with no hint, so a plugin installed in dev `data/plugins/` (step-plan) was traced. Fixed in the fork by hinting every `fs`/`path` call there. Upstream ships the same bug for any build machine with a dev plugin installed.
 - Avoid: every data-path join carries `/* turbopackIgnore: true */` on its first argument (see `src/store/chats.ts`). Check after a build: no `"data/` entries outside `node_modules` in `.next/server/instrumentation.js.nft.json`.
 - The same build once failed `smoke-server` with "never answered 200" though the server printed Ready; started by hand it answered in 5 s, and a rerun of the smoke passed. One-off.
 
