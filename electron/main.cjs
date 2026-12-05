@@ -65,7 +65,11 @@ function applyChrome(win) {
 	if (win.isDestroyed()) return;
 	const colors = chromeColors(appearance);
 	win.setBackgroundColor(colors.color);
-	if (process.platform !== "darwin") win.setTitleBarOverlay(colors);
+	// Fork: the frameless startup splash has no overlay; setTitleBarOverlay
+	// would throw and stop the loop over the remaining windows.
+	if (process.platform !== "darwin") {
+		try { win.setTitleBarOverlay(colors); } catch { /* window without an overlay */ }
+	}
 }
 
 /** The packaged standalone server (extraResources → Resources/server).
@@ -144,7 +148,9 @@ if (process.argv.includes("--browser-service")) {
 				win.focus();
 			}
 		});
-		main();
+		// Fork: a failed boot (e.g. waitUntilUp rejects) must not leave the
+		// splash holding the process open; closing it lets window-all-closed quit.
+		main().catch(err => { startupSplash?.cancel(); throw err; });
 	}
 }
 
@@ -691,6 +697,9 @@ function installMenu() {
 	Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+/** Fork: set in main(); closed on every startup failure path. */
+let startupSplash = null;
+
 async function main() {
 	app.on("window-all-closed", () => {
 		chatgpt?.pause();
@@ -714,6 +723,13 @@ async function main() {
 	});
 	appearance = readAppearance(dataDir);
 	nativeTheme.themeSource = themeSourceFor(appearance.mode);
+
+	// Fork: starting window. The clock starts here; the splash only appears if
+	// the main window has not shown within 1 s (electron/startup-splash.cjs).
+	startupSplash = require("./startup-splash.cjs").startSplash({
+		BrowserWindow, app, appearance, chromeColors, userDataDir: app.getPath("userData"),
+		isPackaged: app.isPackaged && !process.env.LH_DEV_URL, platform: process.platform, log,
+	});
 
 	// Dev mode: point at a running `next dev` server (LH_DEV_URL) — no
 	// spawn, no packaging, full HMR. The rest of this shell still applies
@@ -761,6 +777,7 @@ async function main() {
 			if (startup.signal.aborted) return;
 			log(`dev server ready: ${devUrl}`);
 		} catch (error) {
+			startupSplash?.cancel();
 			if (!startup.signal.aborted) {
 				log(`dev server startup failed: ${error?.message ?? error}`);
 				app.exit(1);
@@ -860,6 +877,9 @@ async function main() {
 		if (BrowserWindow.getAllWindows().length === 0) reopenWindow();
 	});
 	createWindow(url, firstWindow => {
+		// Fork: the main window exists before the splash closes, so
+		// window-all-closed never fires; the splash closes just after show().
+		firstWindow.once("ready-to-show", () => setImmediate(() => startupSplash?.markReady()));
 		const fromFirstWindow = event => !firstWindow.isDestroyed() && event.sender === firstWindow.webContents &&
 			trustedSender(event, new URL(url).origin, BrowserWindow);
 		let messages;
