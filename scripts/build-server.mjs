@@ -99,36 +99,38 @@ for (const extra of ["plugins", "dist", path.join("node_modules", "electron")]) 
 	}
 }
 
-// 2d) Fork: Next links each external package into .next/node_modules/<name>-<hash>. The Windows
-// installer ships those links as plain copies, so a package whose dependencies sit beside it in a
-// NESTED node_modules (shiki under @streamdown/code/node_modules) can no longer find them: every
-// page answered 500 with "Cannot find package '@shikijs/core'". Hoist that nested folder's
-// packages to standalone/node_modules, where a copy still resolves them. A different version
-// already there is refused, never overwritten.
-{
-	const topModules = path.join(STANDALONE, "node_modules");
-	const aliases = path.join(STANDALONE, ".next", "node_modules");
-	const packagesIn = (dir) => fs.readdirSync(dir).flatMap((name) => name.startsWith("@")
-		? fs.readdirSync(path.join(dir, name)).map((sub) => path.join(name, sub))
-		: name.startsWith(".") ? [] : [name]);
-	const versionOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf-8")).version;
-	for (const alias of exists(aliases) ? fs.readdirSync(aliases) : []) {
-		const link = path.join(aliases, alias);
-		if (!fs.lstatSync(link).isSymbolicLink()) continue;
-		const real = fs.realpathSync(link);
-		const parts = real.split(path.sep);
-		const nested = parts.slice(0, parts.lastIndexOf("node_modules") + 1).join(path.sep);
-		if (nested === fs.realpathSync(topModules)) continue;
-		for (const name of packagesIn(nested)) {
-			const from = path.join(nested, name), to = path.join(topModules, name);
-			if (!exists(to)) {
-				copyTree(from, to);
-				console.log(`[build-server] hoisted for ${alias}: ${name}`);
-			} else if (versionOf(to) !== versionOf(from)) {
-				console.error(`[build-server] REFUSING: ${alias} needs ${name}@${versionOf(from)} but standalone/node_modules has ${versionOf(to)}.`);
-				process.exit(1);
-			}
-		}
+// 2d) External-module links (#897): Next links each externalized server
+// package into .next/node_modules/<name>-<hash>,
+// a symlink to the traced package. The Windows installer copies that link as
+// a plain directory, so the package then finds its dependencies only by
+// walking up to standalone/node_modules. That works when the target is a
+// top-level package there. A nested target (0.7.0: shiki under
+// @streamdown/code/node_modules) loses its sibling dependencies. The server
+// 500s on Windows while every symlink-preserving smoke passes.
+const externalLinks = (directory) =>
+	!exists(directory)
+		? []
+		: fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+				const full = path.join(directory, entry.name);
+				if (entry.isSymbolicLink()) return [full];
+				return entry.isDirectory() && entry.name.startsWith("@") ? externalLinks(full) : [];
+			});
+const tracedModules = path.join(fs.realpathSync(STANDALONE), "node_modules");
+for (const link of externalLinks(path.join(STANDALONE, ".next", "node_modules"))) {
+	let target;
+	try {
+		target = path.relative(tracedModules, fs.realpathSync(link));
+	} catch {
+		console.error(`[build-server] REFUSING: external module link ${path.relative(STANDALONE, link)} has an unresolvable target.`);
+		process.exit(1);
+	}
+	const parts = target.split(path.sep);
+	const topLevel = !path.isAbsolute(target) && parts[0] !== ".." && parts.length === (parts[0].startsWith("@") ? 2 : 1);
+	if (!topLevel) {
+		console.error(`[build-server] REFUSING: external module link ${path.relative(STANDALONE, link)} → node_modules/${target} is not a top-level package.`);
+		console.error("             Installers that copy links as directories leave it unable to load its nested dependencies.");
+		console.error("             Make the package resolvable from the project root (e.g. a direct dependency).");
+		process.exit(1);
 	}
 }
 

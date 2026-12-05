@@ -7,6 +7,7 @@ import { GlyphMark } from "@/components/ui/glyph-mark";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { SubmittedImages } from "./submitted-images";
 import { ThinkingBlock } from "@/components/thinking-block";
+import { useDisclosure } from "@/components/disclosure-store";
 import { PathText } from "@/components/file-path-chip";
 import { cn } from "@/lib/utils";
 import { ToolContentResponse } from "@/components/ai-elements/message";
@@ -58,7 +59,7 @@ export function AnsweredCard({
 	const mistake = useContext(MistakesContext).get(mistakeId ?? "");
 	const analysis = mistake?.status === "ready" ? mistake.analysis : undefined;
 	const hasAnalysis = Boolean(analysis) || mistake?.status === "pending";
-	const [whyOpen, setWhyOpen] = useState(false); // the tucked explanation (predictions, owner 2026-10-03)
+	const [whyOpen, setWhyOpen] = useDisclosure("why"); // the tucked explanation (predictions, owner 2026-10-03)
 
 	// ADAPT QUESTION LAYOUT on the record (owner, session-appearance-layout):
 	// an answered question gets two columns exactly when its question card
@@ -168,7 +169,7 @@ export function AnsweredCard({
 		    ThinkingBlock, instead of an inset inside the answer. Same muted
 		    rail as before; the label is now plain "Your thinking". */}
 		{(answer.readingThinking || answer.images?.readingThinking?.length) && (
-			<ThinkingBlock testId="reading-thinking-block" label="YOUR THINKING" text={answer.readingThinking ?? ""} images={answer.images?.readingThinking} defaultOpen />
+			<ThinkingBlock testId="reading-thinking-block" label="YOUR THINKING" text={answer.readingThinking ?? ""} images={answer.images?.readingThinking} />
 		)}
 		{/* [&>*:last-child]:mb-0 (owner round, 2026-10-07): on ask cards the
 		    thinking row is the last child — its my-3 stacked with the card's
@@ -323,7 +324,8 @@ export function AnsweredCard({
 			    analysis (error type, what the pick implies, what is right, one
 			    rule); "I don't know" opens to the short Why only (no error type,
 			    nothing to diagnose); anything else opens to the teacher's
-			    explanation. Hidden until clicked. */}
+			    explanation. Hidden until clicked, unless Appearance → Start expanded
+			    opens it (upstream #801). */}
 			{isQuiz && (hasAnalysis || answer.explanation) && (
 				<div className="mt-2" data-testid="tucked-explanation">
 					<button

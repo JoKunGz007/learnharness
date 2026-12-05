@@ -11,7 +11,7 @@ Goal of the fork: run it on the owner's **Claude subscription** (Claude Code log
 ## Remotes and branches
 
 - `upstream` = amosblomqvist/learnharness. `origin` = JoKunGz007/learnharness (public; everything committed, docs included, is world-readable).
-- This branch = upstream 0.7.0 (merged 2026-11-22, D-017) + upstream PRs #163, #139, #127, #532, #650, #666, #689 and the D-016 triage set (all still open upstream except #772, now upstream's own, as is #157) + our fixes (D-009). Sync: `git fetch upstream && git merge upstream/main`.
+- This branch = upstream 0.8.0 (merged 2026-12-05, D-027) + upstream PRs #163, #139, #127, #532, #650, #666, #689 and the D-016 triage set (all still open upstream except #772, now upstream's own, as is #157) + our fixes (D-009). Sync: `git fetch upstream && git merge upstream/main`.
 - AGPL: if this is ever offered to others over a network, the source must be offered too. The public repo covers that.
 - Sharing builds: GitHub Releases on the fork, tag `v<upstream>-fork.<n>`, installer attached (D-020). `gh release create … --target main` (a short SHA is rejected with 422).
 
@@ -19,7 +19,7 @@ Goal of the fork: run it on the owner's **Claude subscription** (Claude Code log
 
 - `src/agent/claude-code/stream.ts` spawns the locally installed Claude Code in stream-json mode, with `--tools ""`, `--setting-sources ""` and a fixed empty cwd. App tools reach it through `tool-bridge.ts`. `ANTHROPIC_API_KEY` and other auth reroutes are scrubbed from the child env (`env.ts`), so usage always bills the subscription. Fork patches are marked `Fork:`.
 - The app never sees a Claude token; Claude Code uses its own `claude auth login`. This is the route Anthropic's support article allows (`claude -p`/Agent SDK draw from plan limits); don't switch to pi-ai's Anthropic OAuth or `claude setup-token` (that makes the app itself a claude.ai-login client, which Anthropic's terms forbid for third-party apps).
-- Fork fix: on Windows, npm installs only put `claude.cmd` on PATH; `binary.ts` also searches `%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin` for the native `claude.exe`. `LH_CLAUDE_BIN` overrides.
+- On Windows, npm installs only put `claude.cmd` on PATH; `binary.ts` also searches `%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin` for the native `claude.exe` (was a fork fix; upstream's own since #854). `LH_CLAUDE_BIN` overrides.
 - Live runs spend Pro limits. Test on Haiku, one or two turns.
 
 ## Run on Windows
