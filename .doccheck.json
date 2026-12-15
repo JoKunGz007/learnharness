@@ -1,0 +1,3 @@
+{
+  "path_skip_globs": ["docs/plugin-examples.md", "plugins/*/THIRD-PARTY.md", "plugins/coding-questions/README.md"]
+}
