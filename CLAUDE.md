@@ -55,9 +55,10 @@ rm -rf dist .next/standalone && npm run build && node scripts/smoke-provider-run
 This session plans, decides, talks to the user and integrates. Subagents do the heavy reading and settled edits (claude-usage D-024).
 
 - **Investigation → `lh-investigator`** (Opus, medium effort, read-only): upstream PRs/forks, code tracing, test/log output. One question per run, name the starting files or PR numbers.
-- **Settled edits → `lh-implementer`** (Sonnet, `maxTurns: 60`): name files, exact change, checks to run. Settle every user-visible choice first. Stuck or turned into debugging → re-route to the investigator, or re-run one model up with `[re-run]` / `[opus]` at the start of the description. Partial return at the cap: check `git diff` first.
+- **Settled edits → `lh-implementer`** (Sonnet, `maxTurns: 60`): name files, exact change, checks to run. Settle every user-visible choice first. Stuck or turned into debugging → re-route to the investigator, or re-run one model up with `[re-run]` / `[opus]` at the start of the description. Partial return at the cap: check `git diff` first. Split a brief that would run past ~40 calls into runs one after another (3/16 runs went past 50, claude-usage D-041).
 - **Browser checks → `lh-checker`** (Haiku `effort: high`, trial, claude-usage D-033; edits nothing): name 1–2 flows and the URL of a server you started; a longer list is several runs, one after another (the 51–70-call runs each bundled more, claude-usage D-030). One run at a time (shared browser pane). Live Claude turns: Haiku, a stated turn count. If the report is vague or misses something, re-run it once on `model: "sonnet"` with `[re-run]` in the description.
-- **"Where is X" → built-in `Explore`.**
+- **Test suites and long logs → `lh-checker`** with a "run, report pass/fail and the failing lines" brief; don't re-run them inline after it reports a pass (claude-usage D-041).
+- **"Where is X"** → user-level `explorer` (Haiku, read-only; claude-config D-029); `model: "sonnet"` when the answer must explain how the code works.
 - ~20–40 tool calls per delegation; split bigger work. `SendMessage` for a follow-up to the same agent.
 - Inline: small edits, short commands, reading one known file, anything needing the user.
 - Subagents don't edit docs or commit; record findings here yourself.
