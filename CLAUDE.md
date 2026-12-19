@@ -58,11 +58,9 @@ This session plans, decides, talks to the user and integrates. Subagents do the 
 - **Settled edits → `lh-implementer`** (Sonnet, `maxTurns: 60`): name files, exact change, checks to run. Settle every user-visible choice first. Stuck or turned into debugging → re-route to the investigator, or re-run one model up with `[re-run]` / `[opus]` at the start of the description. Partial return at the cap: check `git diff` first. Split a brief that would run past ~40 calls into runs one after another (3/16 runs went past 50, claude-usage D-041).
 - **Browser checks → `lh-checker`** (Haiku `effort: high`, trial, claude-usage D-033; edits nothing): name 1–2 flows and the URL of a server you started; a longer list is several runs, one after another (the 51–70-call runs each bundled more, claude-usage D-030). One run at a time (shared browser pane). Live Claude turns: Haiku, a stated turn count. If the report is vague or misses something, re-run it once on `model: "sonnet"` with `[re-run]` in the description.
 - **Test suites and long logs → `lh-checker`** with a "run, report pass/fail and the failing lines" brief; don't re-run them inline after it reports a pass (claude-usage D-041).
-- **"Where is X"** → user-level `explorer` (Haiku, read-only; claude-config D-029); `model: "sonnet"` when the answer must explain how the code works.
-- ~20–40 tool calls per delegation; split bigger work. `SendMessage` for a follow-up to the same agent.
+- Shared rules (one item per run, brief limits, fresh spawns, the `explorer` split, `[re-run]` / `[opus]` labels, **Worth recording**): `~/.claude/CLAUDE.md` § Subagents and briefs. Repo-specific below.
 - Inline: small edits, short commands, reading one known file, anything needing the user.
-- Subagents don't edit docs or commit; record findings here yourself.
-- Each subagent report ends with **Worth recording**. Put those items in the right doc (`GOTCHAS.md`, `notes/`, `DECISIONS.md` or this file) before the session ends; subagents don't edit docs.
+- Subagents don't commit.
 
 ## Continuity docs
 
