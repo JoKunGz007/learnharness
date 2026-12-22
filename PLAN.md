@@ -2,7 +2,9 @@
 
 _The current state only, not a log. Over ~200 lines: move finished entries to `docs/archive/PLAN-<date>.md` and leave a pointer._
 
-## Current checkpoint (2026-12-05)
+## Current checkpoint (2026-12-22)
+
+- **Upstream v0.9.3 merged (2026-12-22; D-029; `27a40c5f`).** 46 conflicting files. `npx tsc --noEmit` clean; full suite 7347 tests, 76 failures, all Windows-only (GOTCHAS); `npm run build`, `build-server`, `smoke-provider-runtime` and `smoke-server --electron` passed, no `data/` in the standalone. Live on Haiku 5.5 (`chat_mxy0buj0_dfddc079`, 2 turns, CLI 2.1.353): table, Mermaid chart, probe card and "Why" fine; composer row on one line with the plan badge between Dictate and the model button; rail icons clear of the text; Copy response copies the full text (clipboard stubbed, the pane blocks it); no console errors, no 4xx/5xx. **Not verified:** narrow widths, the "⋯" action menu, an opened demo, recall and mistake analysis on 0.9.3. **Not done:** installer and release (`v0.9.3-fork.1`, suggested, owner has not asked); the installed app is still the 0.8.0 build below.
 
 - **Starting window (2026-12-05; D-028; `5fcca80c`).** Installed from a local build of `5fcca80c` (not released; the installed app is that build, not `v0.8.0-fork.1`): cold auto-launch 33.5 s with the window shown; seen with the reason text by capture. Next release carries it.
 
