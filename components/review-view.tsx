@@ -205,7 +205,7 @@ export function ReviewView() {
 		if (picks.length === 0) return;
 		setBusy(true);
 		try {
-			const url = await startDraftSession(`Recall: ${picks.map((i) => i.name).join(", ")}`, fetch, "practice", picks, undefined, undefined, "recall");
+			const url = await startDraftSession(`Recall: ${picks.map((i) => i.name).join(", ")}`, fetch, "practice", picks, undefined, undefined, undefined, undefined, "recall");
 			if (url) router.push(url);
 			else setBusy(false);
 		} catch {

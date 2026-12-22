@@ -137,9 +137,9 @@ export function ClaudeCodeInstallationStatus() {
 				<Toggle label="Allow background use" checked={background} disabled={!loaded || saving} onChange={(next) => void save(enabled, next)} />
 				<span>Allow background use<span className="mt-1 block leading-relaxed text-muted-foreground">{CLAUDE_CODE_BACKGROUND_HINT}</span></span>
 			</div>
-			<p className="text-xs leading-relaxed text-muted-foreground"><strong className="font-medium">Install and authenticate Claude Code in your terminal, then select a Claude Code model here.</strong> LearnHarness starts it when needed—no background process required.</p>
+			<p className="text-xs leading-relaxed text-muted-foreground"><strong className="font-medium">Install and authenticate Claude Code in your terminal, then select a model in Models.</strong> LearnHarness starts it on demand; no background process required.</p>
 			<p className="text-xs leading-relaxed text-muted-foreground">Checks installation, version and sign-in—not model access or quota. Claude Code controls billing. Requires v{CLAUDE_CODE_MINIMUM_VERSION}+. <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">Setup ↗</a></p>
-			<p className="text-xs leading-relaxed text-muted-foreground">Verify AI claims independently—they may be inaccurate, incomplete, misleading, or outdated.</p>
+			<p className="text-xs leading-relaxed text-muted-foreground">Independently verify factual AI claims; they may be inaccurate, incomplete, misleading or outdated.</p>
 		</>}
 	</div>;
 }

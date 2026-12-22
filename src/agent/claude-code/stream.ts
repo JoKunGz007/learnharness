@@ -32,8 +32,8 @@ import { ClaudeCodeError } from "./constants.ts";
 import { ContextWindowProbe } from "./context-window.ts";
 import { addLiveProcess, getLiveProcess, removeLiveProcess, type LiveProcess } from "./live-processes.ts";
 import { configurationForReuse, conversationForReuse } from "./reuse-context.ts";
-import { markRejectedSendToUser } from "./rejected-output.ts";
-import { BRIDGE_SERVER_NAME, createToolBridge, toolNameFromMcp, type PendingToolCall, type ToolBridge } from "./tool-bridge.ts";
+import { markRejectedSendToUser, type SendToUserRejection } from "./rejected-output.ts";
+import { BRIDGE_SERVER_NAME, createToolBridge, MCP_TOOL_PREFIX, toolNameFromMcp, type PendingToolCall, type ToolBridge } from "./tool-bridge.ts";
 import { toClaudeInput, toStreamJsonLine } from "./transcript.ts";
 import { CLAUDE_TURN_ENV, claudeChildEnv, claudeSessionId } from "./env.ts"; // Fork
 import { parseRateLimitInfo, recordPlanUsage } from "./plan-usage.ts"; // Fork
@@ -122,6 +122,8 @@ export function toClaudeArgs(input: ClaudeArgsInput): string[] {
 		"--disable-slash-commands",
 		"--no-session-persistence",
 		...(input.sessionId ? ["--session-id", claudeSessionId(input.sessionId)] : []), // Fork
+		"--permission-mode",
+		"default",
 		"--permission-prompts",
 		"none",
 		...(input.allowedTools.length > 0 ? ["--allowedTools", input.allowedTools.join(",")] : []),
@@ -159,6 +161,22 @@ function formatRefusalMessage(details?: CliStopDetails): string {
 	return explanation ? `${label}: ${explanation}` : label;
 }
 
+/** A finished input must parse without repair; absent input deltas represent empty arguments. */
+function isParsableToolInput(json: string): boolean {
+	if (json === "") return true;
+	try {
+		JSON.parse(json);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+// Runtime metadata can come from caller-supplied declarations or options.
+function diagnosticIdentifier(value: string | undefined): string {
+	return typeof value === "string" && value.length > 0 && value.length <= 128 && !/[^A-Za-z0-9_.:-]/.test(value) ? value : "unknown";
+}
+
 class ClaudeTurn {
 	private readonly output: AssistantMessage & Pick<LhMessage, "cliContextWindow">;
 	private readonly contentIndexes = new Map<number, number>();
@@ -166,16 +184,18 @@ class ClaudeTurn {
 	private readonly toolBlocks = new Map<number, ToolCall>();
 	private readonly intents: ToolCall[] = [];
 	/** Where the current CLI message began, so an abandoned attempt can be rolled back. */
-	private messageStart: { content: number; intents: number; stopReason: StopReason; rejectedSendToUser: boolean } = {
-		content: 0, intents: 0, stopReason: "pending", rejectedSendToUser: false,
+	private messageStart: { content: number; intents: number; stopReason: StopReason; rejectedSendToUser: SendToUserRejection | undefined } = {
+		content: 0, intents: 0, stopReason: "pending", rejectedSendToUser: undefined,
 	};
-	/** Lost learner-facing output in this Pi response, including bare-only CLI retries. */
-	private rejectedSendToUser = false;
+	/** Lost learner-facing output in this Pi response, including CLI-local validation failures. */
+	private rejectedSendToUser: SendToUserRejection | undefined;
 	private refusalDetails: CliStopDetails | undefined;
 	private messageOpen = false;
 	private assistantRefused = false;
 	/** The current message called a harness tool by its bare name; the CLI rejects that call itself. */
 	skippedBareCall = false;
+	/** The current message called a harness tool with input that is not JSON; the CLI rejects that call itself. */
+	skippedUnparsedCall = false;
 	/** The CLI abandoned the last message and has not started its retry yet. */
 	awaitingRetry = false;
 	started = false;
@@ -187,6 +207,7 @@ class ClaudeTurn {
 		private readonly harnessToolNames: ReadonlySet<string>,
 		/** Fork: the learner spoke last. After tool results, ending silently is normal. */
 		private readonly expectsReply: boolean,
+		private readonly sessionId: string | undefined,
 	) {
 		this.output = createOutput(model);
 	}
@@ -205,6 +226,7 @@ class ClaudeTurn {
 			case "messageStart":
 				this.messageOpen = true;
 				this.skippedBareCall = false;
+				this.skippedUnparsedCall = false;
 				this.awaitingRetry = false;
 				this.refusalDetails = undefined;
 				this.messageStart = {
@@ -332,7 +354,7 @@ class ClaudeTurn {
 			this.stream.push({ type: "toolcall_end", contentIndex, toolCall: call, partial: this.output });
 		}
 		this.output.stopReason = "toolUse";
-		if (this.rejectedSendToUser) markRejectedSendToUser(this.output);
+		if (this.rejectedSendToUser) markRejectedSendToUser(this.output, this.rejectedSendToUser);
 		this.finish();
 	}
 
@@ -394,12 +416,13 @@ class ClaudeTurn {
 			}
 
 			case "toolUse":
-				if (!block.name.startsWith(`mcp__${BRIDGE_SERVER_NAME}__`)) {
+				if (!block.name.startsWith(MCP_TOOL_PREFIX)) {
 					// Models sometimes call a harness tool by its bare name. With --tools "" the CLI has no such
 					// tool, answers it with an error result and the model retries under the MCP name.
 					if (this.harnessToolNames.has(block.name)) {
 						this.skippedBareCall = true;
-						if (block.name === SEND_TO_USER_TOOL) this.rejectedSendToUser = true;
+						if (block.name === SEND_TO_USER_TOOL) this.rejectedSendToUser = "bare-name";
+						console.warn(`claude CLI skipped bare harness tool call ${diagnosticIdentifier(block.name)} (session ${diagnosticIdentifier(this.sessionId)})`);
 						return;
 					}
 					this.fail("claude CLI emitted an unsupported native tool call", "error");
@@ -436,12 +459,21 @@ class ClaudeTurn {
 				this.stream.push({ type: "thinking_end", contentIndex, content: block.thinking, partial: this.output });
 				return;
 
-			case "toolCall":
-				Object.assign(block, parseToolCallArguments(this.partialJson.get(index) ?? ""));
+			case "toolCall": {
+				const json = this.partialJson.get(index) ?? "";
 				this.partialJson.delete(index);
 				this.toolBlocks.delete(index);
+				// The CLI rejects unparsable inputs locally instead of sending a call to MCP.
+				// Let it handle that validation error without publishing the rejected call.
+				if (!isParsableToolInput(json)) {
+					this.skippedUnparsedCall = true;
+					if (block.name === SEND_TO_USER_TOOL) this.rejectedSendToUser ??= "invalid-json";
+					return;
+				}
+				Object.assign(block, parseToolCallArguments(json));
 				this.intents.push(block);
 				return;
+			}
 		}
 	}
 
@@ -791,8 +823,8 @@ class ClaudeProcess implements LiveProcess {
 		}
 		if (event.type === "messageStop" && this.turn.waitingForAdmission) {
 			const intents = this.turn.getIntents();
-			// Only rejected bare calls: keep the turn open for the model's retry in its next message.
-			if (intents.length === 0 && this.turn.skippedBareCall) return;
+			// Only calls the CLI rejects itself: keep the turn open for the CLI's next message.
+			if (intents.length === 0 && (this.turn.skippedBareCall || this.turn.skippedUnparsedCall)) return;
 			if (intents.length === 0 || new Set(intents.map((call) => call.id)).size !== intents.length) {
 				this.fail("claude CLI emitted an invalid tool batch");
 				return;
@@ -909,7 +941,7 @@ export function createClaudeCodeStreamFunction(runClaude: RunClaude): StreamFunc
 	const owner = Symbol("claude-code stream owner");
 	return (model, context, options) => {
 		const stream = createAssistantMessageEventStream();
-		const turn = new ClaudeTurn(stream, model, new Set(getCurrentTools(context.messages).map((tool) => tool.name)), context.messages.at(-1)?.role === "user");
+		const turn = new ClaudeTurn(stream, model, new Set(getCurrentTools(context.messages).map((tool) => tool.name)), context.messages.at(-1)?.role === "user", options?.sessionId);
 
 		const effort = toEffort(options?.reasoning), env = toClaudeEnv(effort === undefined);
 		// An existing child must not retain stale authentication/routing after env changes.

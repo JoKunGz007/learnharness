@@ -26,6 +26,7 @@ import { catalogContextLimits } from "./model-catalog.ts";
 import { listJobsByChat } from "./jobs.ts";
 import { jobCost } from "./pricing.ts";
 import { pluginWorkerActivities, type PluginWorkerActivity } from "./plugin-worker-activity.ts";
+import { stores } from "./stores.ts";
 import type { JobRecord } from "../core/contracts.ts";
 
 export {

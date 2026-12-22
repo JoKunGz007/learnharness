@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { PlanUsage, UsageWindow } from "../src/agent/claude-code/plan-usage.ts";
-import { chatFiveHourPct, formatChatShare, windowStart } from "../src/core/chat-share.ts";
-import type { JobRecord, TurnUsage } from "../src/core/contracts.ts";
+import { chatFiveHourPct, formatChatShare, windowStart, type SpendJob } from "../src/core/chat-share.ts";
+import type { TurnUsage } from "../src/core/contracts.ts";
 
 /** The cache-timer rule: red from 80, amber from 50, else green. */
 export function usageColor(pct: number): string {
@@ -31,7 +31,7 @@ function Pct({ label, window }: { label: string; window: UsageWindow }) {
 }
 
 /** Pure view; renders nothing without a reading. `chat` = this chat's estimated 5-hour share, if known. */
-export function PlanUsageView({ usage, now, chat }: { usage: PlanUsage | null; now?: number; chat?: { turns: readonly TurnUsage[]; jobs?: readonly JobRecord[] } }) {
+export function PlanUsageView({ usage, now, chat }: { usage: PlanUsage | null; now?: number; chat?: { turns: readonly TurnUsage[]; jobs?: readonly SpendJob[] } }) {
 	if (!usage || (!usage.fiveHour && !usage.sevenDay)) return null;
 	const at = now ?? Date.now();
 	const share = chat ? formatChatShare(chatFiveHourPct(chat.turns, chat.jobs ?? [], windowStart(usage.fiveHour?.resetsAt, at))) : null;
@@ -46,7 +46,7 @@ export function PlanUsageView({ usage, now, chat }: { usage: PlanUsage | null; n
 }
 
 /** Claude plan usage: refetched when `refreshKey` changes (a turn finished) and every 60 s. */
-export function PlanUsageBadge({ refreshKey, turns, jobs }: { refreshKey?: number; turns?: readonly TurnUsage[]; jobs?: readonly JobRecord[] }) {
+export function PlanUsageBadge({ refreshKey, turns, jobs }: { refreshKey?: number; turns?: readonly TurnUsage[]; jobs?: readonly SpendJob[] }) {
 	const [usage, setUsage] = useState<PlanUsage | null>(null);
 	useEffect(() => {
 		let live = true;

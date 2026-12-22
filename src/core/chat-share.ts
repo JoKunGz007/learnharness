@@ -43,10 +43,13 @@ export function windowStart(resetsAt: number | null | undefined, now: number): n
 const isCli = (model: string | undefined) => model?.startsWith(`${CLAUDE_CODE_PROVIDER}:`) === true;
 const stamp = (iso: string) => { const t = Date.parse(iso); return Number.isFinite(t) ? t : null; };
 
+/** The job fields the chat share reads. The mount seed (DispatchJobStatus) lacks them; /api/jobs carries them. */
+export type SpendJob = Pick<JobRecord, "updatedAt" | "usage">;
+
 /** Percent of the 5-hour limit used by this chat's Claude Code requests since `since` (epoch ms).
  * A turn counts at its persist time (`at`) and a job at its last update, whole, since neither
  * stores per-step times. Background jobs count; other providers do not. */
-export function chatFiveHourPct(turns: readonly Pick<TurnUsage, "at" | "model" | "steps">[], jobs: readonly Pick<JobRecord, "updatedAt" | "usage">[], since: number): number {
+export function chatFiveHourPct(turns: readonly Pick<TurnUsage, "at" | "model" | "steps">[], jobs: readonly SpendJob[], since: number): number {
 	let usd = 0;
 	for (const t of turns) {
 		const at = stamp(t.at);

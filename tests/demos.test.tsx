@@ -5,8 +5,8 @@
  *
  *   1. bridge-script injection (buildDemoSrcDoc) + the pure bridge-message
  *      reducer (reduceDemoBridgeState)
- *   2. card rendering (static markup): sandboxed iframe attrs, error chip,
- *      failure notes, SVG image documents
+ *   2. card rendering (static markup): compact demo opener, error chip,
+ *      failure notes, SVG image documents (live demos: demo-panel.test.tsx)
  *   3. the demo-builder loop with a FAKE model + FAKE headless (success with
  *      a fix iteration, untested-final verification, never-clean failure,
  *      no-Chrome failure)
@@ -32,6 +32,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { Value } from "typebox/value";
 import { createFauxCore, fauxAssistantMessage, fauxToolCall, type FauxResponseStep, type ToolCall } from "@earendil-works/pi-ai";
 import { renderToStaticMarkup } from "react-dom/server";
+import { parseHTML } from "linkedom";
 import { PATHS } from "../config.ts";
 import {
 	buildDemoSrcDoc,
@@ -45,6 +46,8 @@ import { svgNaturalWidth, VisualCard, VisualOutputCard } from "../components/art
 import { slugFilename } from "../components/artifacts/download.ts";
 import { chartSize } from "../components/session-overlay.tsx";
 import { SubagentSteerCard } from "../components/artifacts/steer-card.tsx";
+import { DemoFrame } from "../components/artifacts/demo-card.tsx";
+import type { DockablePageWidget } from "../components/dockable-page-widget.tsx";
 import { DispatchCard } from "../components/artifacts/dispatch-card.tsx";
 import { JobCard, PdfJobCard } from "../components/artifacts/job-card.tsx";
 import { ToolCallCard } from "../components/artifacts/tool-call-card.tsx";
@@ -356,14 +359,15 @@ describe("dispatch card rendering (the tool-call ack box)", () => {
 		assert.ok(!html.includes("Dispatched (job j1.)") || true, "ack text is not the display");
 	});
 
-	it("renders the dispatched pulse when the poll has not seen the job yet", () => {
+	it("shows a static unknown status with no job or saved return", () => {
 		const html = renderToStaticMarkup(
 			<JobsContext.Provider value={[]}>
 				<JobCard part={ackPart as never} />
 			</JobsContext.Provider>,
 		);
 		assert.match(html, /Research agent/);
-		assert.match(html, /Dispatched…/);
+		assert.match(html, /Status unavailable/);
+		assert.doesNotMatch(html, /braille-spinner/);
 	});
 
 	it("settles to a quiet finished one-liner when the worker is done", () => {
@@ -438,29 +442,26 @@ describe("dispatch card rendering (the tool-call ack box)", () => {
 	});
 });
 
+/** Fork: the opened demo (the steer card is only its opener), inline rather than docked. */
+function renderDemoFrame(title: string, html: string): string {
+	const dock = { subscribeCapacity: () => () => {}, available: () => true, pin() {}, restoreFocus() {} } as unknown as DockablePageWidget;
+	return renderToStaticMarkup(<DemoFrame title={title} html={html} dock={dock} docked={false} inverted={false} onInvert={() => {}} sourcePending={false} />);
+}
+
 describe("steer card rendering (the delivered artifact)", () => {
-	it("renders a sandboxed demo iframe (allow-scripts, NO allow-same-origin) with the bridge injected", () => {
+	it("renders a compact demo opener without starting an iframe or showing verification notes", () => {
 		const steer = buildSubagentSteer(
 			{ id: "jd", kind: "demo", toolCallId: "cd" },
-			{ title: "Damped oscillator", html: DEMO_HTML, tested: true },
+			{ title: "Damped oscillator", html: DEMO_HTML, tested: true, notes: "Verification notes for teacher" },
 		);
-		const html = renderToStaticMarkup(<SubagentSteerCard message={projectNative([steer])[0] as never} />);
-		assert.match(html, /sandbox="allow-scripts"/);
-		assert.ok(!html.includes("allow-same-origin"), "never allow-same-origin");
-		assert.match(html, /demo-resize/);
-		assert.match(html, /demo-error/);
-		assert.match(html, /Damped oscillator/);
-		assert.match(html, /interactive demo/i);
-		// the model-facing protocol text never renders for the learner
-		assert.ok(!html.includes("do NOT wait"), "no protocol glue in the bubble");
+		const html = renderToStaticMarkup(<SubagentSteerCard message={projectNative([steer])[0]!} />);
+		assert.match(html, /<button[^>]*data-testid="demo-preview"[^>]*aria-label="Open Damped oscillator in right panel"/);
+		assert.match(html, /Interactive demo<\/span><span[^>]*><span[^>]*>Damped oscillator<\/span><svg/);
+		assert.doesNotMatch(html, /<iframe|demo-resize|Verification notes for teacher|do NOT wait/);
 	});
 
 	it("a themed demo: transparent frame, the theme in srcdoc, no invert switch", () => {
-		const steer = buildSubagentSteer(
-			{ id: "jdt", kind: "demo", toolCallId: "cdt" },
-			{ title: "Themed", html: THEMED_HTML, tested: true },
-		);
-		const html = renderToStaticMarkup(<SubagentSteerCard message={projectNative([steer])[0] as never} />);
+		const html = renderDemoFrame("Themed", THEMED_HTML);
 		assert.match(html, /data-themed="true"/);
 		assert.match(html, /color-scheme:dark/, "the frame's scheme matches the document's");
 		assert.ok(!/demo-iframe[^>]*bg-white|bg-white[^>]*demo-iframe/.test(html), "no white backing");
@@ -470,11 +471,7 @@ describe("steer card rendering (the delivered artifact)", () => {
 	});
 
 	it("a legacy demo keeps the white backing and the invert switch", () => {
-		const steer = buildSubagentSteer(
-			{ id: "jdl", kind: "demo", toolCallId: "cdl" },
-			{ title: "Legacy", html: DEMO_HTML, tested: true },
-		);
-		const html = renderToStaticMarkup(<SubagentSteerCard message={projectNative([steer])[0] as never} />);
+		const html = renderDemoFrame("Legacy", DEMO_HTML);
 		assert.match(html, /bg-white/);
 		assert.ok(!html.includes("data-themed"));
 		assert.ok(!html.includes("&lt;style data-lh-theme&gt;"), "no theme sheet in the srcdoc");
@@ -541,7 +538,7 @@ describe("steer card rendering (the delivered artifact)", () => {
 		assert.match(html, /Research/);
 		assert.match(html, /complete/);
 		assert.match(html, /2 sources/);
-		assert.match(html, /view brief/, "the expansion affordance is offered");
+		assert.match(html, /lh-transcript-chevron/, "the chevron is the expansion affordance");
 		// the one-liner is a native <details> — collapsed by default, so the
 		// brief + sources ride in the DOM but never clutter the transcript
 		// until the learner opens them (the wave-1 "view full research" ask)
@@ -601,20 +598,6 @@ describe("steer card rendering (the delivered artifact)", () => {
 
 
 describe("artifact chrome — scrollbar, invert toggles, downloads (release polish 2026-10-07)", () => {
-	it("demo iframe: scrolling OFF (the bridge auto-sizes; a scrollable iframe traps the wheel) and the invert + download buttons render", () => {
-		const steer = buildSubagentSteer(
-			{ id: "jd3", kind: "demo", toolCallId: "cd3" },
-			{ title: "Wave interference", html: DEMO_HTML, tested: true },
-		);
-		const html = renderToStaticMarkup(<SubagentSteerCard message={projectNative([steer])[0] as never} />);
-		assert.match(html, /scrolling="no"/, "no internal scrollbar — the wheel chains to the session");
-		assert.match(html, /toggle-invert-demo-brightness/, "the invert switch (house Toggle)");
-		assert.match(html, /data-testid="demo-download"/);
-		assert.ok(!html.includes("hue-rotate"), "inversion is OFF by default — a manual toggle only");
-		assert.match(html, /interactive demo/, "the kind label lives in the caption header");
-		assert.match(html, /Wave interference/, "the title rides beside the kind label");
-	});
-
 	it("figure card: invert + download buttons; NO fullscreen button without a chat page (the context is null there)", () => {
 		const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><circle cx="50" cy="50" r="20"/></svg>';
 		const html = renderToStaticMarkup(<VisualOutputCard output={{ svg }} />);
@@ -1247,18 +1230,22 @@ describe("tool + renderer registry wiring", () => {
 			input: { path: "notes/calculus.md", offset: 1, limit: 20 },
 			output: "Calculus notes\nThe derivative measures force.",
 		};
-		const html = renderToStaticMarkup(<ToolCallCard part={part as never} />);
-		// collapsed headline: tool name + path as given
-		assert.match(html, /read/);
-		assert.match(html, /notes\/calculus\.md/);
-		// expandable payload: input JSON + output text
-		assert.match(html, /Input/);
-		assert.match(html, /Output/);
-		assert.match(html, /The derivative measures force\./);
-		assert.ok(html.includes("<details"), "collapsed by default via a details element");
+		const { document } = parseHTML(renderToStaticMarkup(<ToolCallCard part={part as never} />));
+		const details = document.querySelector("details");
+		assert.ok(details);
+		assert.equal(details.hasAttribute("open"), false, "collapsed by default");
+		const heading = details.querySelector("summary")?.textContent ?? "";
+		assert.match(heading, /^read/);
+		assert.match(heading, /notes\/calculus\.md/);
+		const regions = details.querySelectorAll('[role="region"]');
+		assert.deepEqual(Array.from(regions, node => [node.getAttribute("aria-label"), node.textContent]), [
+			["Tool input", JSON.stringify(part.input, null, 2)],
+			["Tool output", part.output],
+		]);
+		assert.doesNotMatch(details.textContent ?? "", /\b(?:Input|Output)\b/, "ordinary payloads don't show redundant visual labels");
 	});
 
-	it("the tool-call card: image-bearing read results note the attachment; errors render red", () => {
+	it("the tool-call card: image-like output metadata remains text-only; errors render red", () => {
 		const imgPart = {
 			type: "tool-read",
 			state: "output-available",
@@ -1269,7 +1256,7 @@ describe("tool + renderer registry wiring", () => {
 		const html = renderToStaticMarkup(<ToolCallCard part={imgPart as never} />);
 		assert.match(html, /Read image file \[image\/png\]\./);
 		assert.match(html, /1 image attached to the model/);
-		assert.ok(!html.includes("AAAA"), "the image payload itself never renders");
+		assert.ok(!html.includes("AAAA"), "opaque tool details must not render as a preview");
 
 		const errPart = {
 			type: "tool-read",

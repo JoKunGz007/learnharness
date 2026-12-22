@@ -1,6 +1,9 @@
 import type { ImageContent, Message, TextContent, Tool } from "@earendil-works/pi-ai";
 import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai/utils/transcript";
 
+import { CLAUDE_CODE_API, CLAUDE_CODE_PROVIDER } from "./constants.ts";
+import { toolNameToMcp } from "./tool-bridge.ts";
+
 export type ClaudeContentBlock = (
 	| { type: "text"; text: string }
 	| { type: "image"; source: { type: "base64"; media_type: string; data: string } }
@@ -27,7 +30,39 @@ function getLabelledParts(label: string, content: string | (TextContent | ImageC
 	return [text ? `${label}\n${text}` : label, ...images];
 }
 
-function getReplayParts(message: Message): ReplayPart[] {
+type ReplayToolName = { messageIndex: number; raw: string; mcp: string };
+
+function getReplayToolNames(conversation: Message[], tools: Tool[]): Map<string, ReplayToolName> {
+	const exposed = new Map(tools.map((tool) => [tool.name, toolNameToMcp(tool.name)]));
+	const originalNames = new Set<string>();
+	const seenCallIds = new Set<string>();
+	const names = new Map<string, ReplayToolName>();
+
+	for (const [messageIndex, message] of conversation.entries()) {
+		if (message.role === "toolResult") originalNames.add(message.toolName);
+		if (message.role !== "assistant") continue;
+		const fromClaude = message.api === CLAUDE_CODE_API && message.provider === CLAUDE_CODE_PROVIDER;
+		for (const call of message.content) {
+			if (call.type !== "toolCall") continue;
+			originalNames.add(call.name);
+			if (typeof call.id !== "string" || !call.id.trim()) continue;
+			if (seenCallIds.has(call.id)) {
+				names.delete(call.id);
+				continue;
+			}
+			seenCallIds.add(call.id);
+			if (!fromClaude || call.name.startsWith("mcp__")) continue;
+			const mcp = exposed.get(call.name);
+			if (mcp) names.set(call.id, { messageIndex, raw: call.name, mcp });
+		}
+	}
+
+	// Do not make a rewritten label indistinguishable from an existing literal name.
+	for (const [id, name] of names) if (originalNames.has(name.mcp)) names.delete(id);
+	return names;
+}
+
+function getReplayParts(message: Message, messageIndex: number, names: ReadonlyMap<string, ReplayToolName>): ReplayPart[] {
 	switch (message.role) {
 		case "system":
 			return [];
@@ -38,12 +73,17 @@ function getReplayParts(message: Message): ReplayPart[] {
 		case "assistant":
 			return message.content.flatMap((block) => {
 				if (block.type === "text") return [`[assistant]\n${block.text}`];
-				if (block.type === "toolCall") return [`[tool call ${block.name}] ${JSON.stringify(block.arguments)}`];
+				if (block.type === "toolCall") {
+					const name = names.get(block.id)?.mcp ?? block.name;
+					return [`[tool call ${name}] ${JSON.stringify(block.arguments)}`];
+				}
 				return [];
 			});
 
 		case "toolResult": {
-			const label = message.isError ? `[tool result ${message.toolName} error]` : `[tool result ${message.toolName}]`;
+			const call = names.get(message.toolCallId);
+			const toolName = call && call.messageIndex < messageIndex && call.raw === message.toolName ? call.mcp : message.toolName;
+			const label = message.isError ? `[tool result ${toolName} error]` : `[tool result ${toolName}]`;
 			return getLabelledParts(label, message.content);
 		}
 	}
@@ -86,13 +126,13 @@ function toUnlabelledBlocks(content: string | (TextContent | ImageContent)[]): C
 // processes inside the API's 20-block lookback (about 160 messages).
 export const HISTORY_CHUNK = 8;
 
-function toHistoryBlocks(history: Message[]): ClaudeContentBlock[] {
+function toHistoryBlocks(history: Message[], names: ReadonlyMap<string, ReplayToolName>): ClaudeContentBlock[] {
 	const chunks: ClaudeContentBlock[][] = [];
 	let lastFull = -1;
 
 	for (let start = 0; start < history.length; start += HISTORY_CHUNK) {
 		const messages = history.slice(start, start + HISTORY_CHUNK);
-		const blocks = toContentBlocks(messages.flatMap(getReplayParts));
+		const blocks = toContentBlocks(messages.flatMap((message, index) => getReplayParts(message, start + index, names)));
 		if (blocks.length === 0) continue;
 		if (messages.length === HISTORY_CHUNK) lastFull = chunks.length;
 		chunks.push(blocks);
@@ -107,23 +147,29 @@ function toHistoryBlocks(history: Message[]): ClaudeContentBlock[] {
 	return chunks.flat();
 }
 
-function toUserContent(conversation: Message[]): ClaudeContentBlock[] {
+function toUserContent(conversation: Message[], tools: Tool[]): ClaudeContentBlock[] {
 	const [first] = conversation;
 	if (conversation.length === 1 && first?.role === "user") return toUnlabelledBlocks(first.content);
 
 	// Fork: a prompt-cache breakpoint after the re-sent history (everything before the newest message),
 	// so the next turn's fresh process, which starts with the same history, reads it back instead of
 	// re-writing it. 1h matches the TTL Claude Code uses for its own breakpoints.
-	return [...toHistoryBlocks(conversation.slice(0, -1)), ...toContentBlocks(conversation.slice(-1).flatMap(getReplayParts))];
+	const names = getReplayToolNames(conversation, tools);
+	const last = conversation.length - 1;
+	return [
+		...toHistoryBlocks(conversation.slice(0, -1), names),
+		...toContentBlocks(conversation.slice(-1).flatMap((message) => getReplayParts(message, last, names))),
+	];
 }
 
 export function toClaudeInput(messages: Message[]): ClaudeInput {
 	const conversation = messages.filter((message) => message.role !== "system");
+	const tools = getCurrentTools(messages);
 
 	return {
 		systemPrompt: getCurrentSystemPrompt(messages),
-		tools: getCurrentTools(messages),
-		userContent: toUserContent(conversation),
+		tools,
+		userContent: toUserContent(conversation, tools),
 	};
 }
 
