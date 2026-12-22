@@ -11,7 +11,7 @@ Goal of the fork: run it on the owner's **Claude subscription** (Claude Code log
 ## Remotes and branches
 
 - `upstream` = amosblomqvist/learnharness. `origin` = JoKunGz007/learnharness (public; everything committed, docs included, is world-readable).
-- This branch = upstream 0.9.3 (merged 2026-12-22, D-029) + upstream PRs #163, #139, #127, #532, #650, #666, #689 and the D-016 triage set (#163 and #127 closed unmerged upstream, the rest still open on 2026-12-22 except #772, now upstream's own, as is #157) + our fixes (D-009). Sync: `git fetch upstream && git merge upstream/main`.
+- This branch = upstream 0.9.3 (merged 2026-12-22, D-029) + upstream PRs #163, #139, #127, #532, #650, #666, #689 and the D-016 triage set (#163 and #127 closed unmerged upstream; the other five listed still open on 2026-12-22; triage set not rechecked; #772 and #157 are now upstream's own) + our fixes (D-009). Sync: `git fetch upstream && git merge upstream/main`.
 - AGPL: if this is ever offered to others over a network, the source must be offered too. The public repo covers that.
 - Sharing builds: GitHub Releases on the fork, tag `v<upstream>-fork.<n>`, installer attached (D-020). `gh release create … --target main` (a short SHA is rejected with 422).
 
